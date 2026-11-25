@@ -1,0 +1,10 @@
+- insert:
+    - id: dsh-verify
+      name: '@local/dsh-verify'
+      config:
+        maxChecksPerRun: 12
+        timeoutMs: 15000
+        # 匿名直连的速率护栏（默认值写死在 rate.mjs，这里可覆盖）
+        maxChecksPerDay: 20
+        maxPagesPerCheck: 3
+        minGapMs: 2000

@@ -1,0 +1,47 @@
+{
+  "name": "dsh-verify-layer",
+  "version": "0.1.1",
+  "description": "Post-action verification for DSH agents: check from the outside whether an action really took effect, and keep a local verdict ledger.",
+  "type": "module",
+  "license": "MIT",
+  "author": "番茄炖肥鱼",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "verification",
+    "agent",
+    "observability",
+    "trust"
+  ],
+  "homepage": "https://www.npmjs.com/package/dsh-verify-layer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kidding458/dsh-verify.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kidding458/dsh-verify/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "rate.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
