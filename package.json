@@ -1,6 +1,6 @@
 {
   "name": "dsh-verify-layer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Post-action verification for DSH agents: check from the outside whether an action really took effect, and keep a local verdict ledger.",
   "type": "module",
   "license": "MIT",
@@ -13,7 +13,7 @@
     "observability",
     "trust"
   ],
-  "homepage": "https://www.npmjs.com/package/dsh-verify-layer",
+  "homepage": "https://github.com/kidding458/dsh-verify#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kidding458/dsh-verify.git"

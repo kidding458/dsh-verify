@@ -1,5 +1,10 @@
 # dsh-verify · 当它说「做完了」，谁来核对真的生效了
 
+[![npm version](https://img.shields.io/npm/v/dsh-verify-layer?color=0b6)](https://www.npmjs.com/package/dsh-verify-layer)
+[![license](https://img.shields.io/npm/l/dsh-verify-layer?color=0b6)](LICENSE)
+[![node](https://img.shields.io/node/v/dsh-verify-layer?color=0b6)](package.json)
+[![install](https://img.shields.io/badge/install-plugin__manager%20install__bundle-0b6)](https://github.com/kidding458/dsh-verify#一条命令装)
+
 **报错会自己站出来，假成功不会。**这个插件只做一件事：一个动作发出之后，站到外面去核一遍，然后把判定记下来。
 
 ## 这是什么
@@ -22,7 +27,7 @@ AI 干活时，系统回一句「成功」——回执成功、镜像报 3/3、�
 ## 一条命令装
 
 ```
-plugin_manager install_bundle dsh-verify-layer@0.1.1
+plugin_manager install_bundle dsh-verify-layer@0.1.2
 ```
 
 装完即热生效，不需要重启。判定结果写到本地 `whale-home/日志/verdicts.jsonl`，一个判定一行。

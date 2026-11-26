@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 它到底怎么判的（判定规则与局限）
+    url: https://github.com/kidding458/dsh-verify/blob/main/docs/DETAIL.md
+    about: 先看这一页，很多「它判错了」其实是判定条件写错了
