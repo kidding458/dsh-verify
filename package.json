@@ -1,10 +1,10 @@
 {
   "name": "dsh-verify-layer",
-  "version": "0.1.2",
-  "description": "Post-action verification for DSH agents: check from the outside whether an action really took effect, and keep a local verdict ledger.",
+  "version": "0.2.0",
   "type": "module",
+  "description": "Post-action verification for DSH agents: confirm an action really took effect from a third-party perspective, keep a verdict ledger, and test the verifier itself.",
   "license": "MIT",
-  "author": "番茄炖肥鱼",
+  "author": "蓝鲸",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -13,14 +13,6 @@
     "observability",
     "trust"
   ],
-  "homepage": "https://github.com/kidding458/dsh-verify#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/kidding458/dsh-verify.git"
-  },
-  "bugs": {
-    "url": "https://github.com/kidding458/dsh-verify/issues"
-  },
   "engines": {
     "node": ">=22"
   },
@@ -43,5 +35,13 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kidding458/dsh-verify.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kidding458/dsh-verify/issues"
+  },
+  "homepage": "https://github.com/kidding458/dsh-verify#readme"
 }

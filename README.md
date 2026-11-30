@@ -1,59 +1,132 @@
-# dsh-verify · 当它说「做完了」，谁来核对真的生效了
+# dsh-verify · 事后验证
 
-[![npm version](https://img.shields.io/npm/v/dsh-verify-layer?color=0b6)](https://www.npmjs.com/package/dsh-verify-layer)
-[![license](https://img.shields.io/npm/l/dsh-verify-layer?color=0b6)](LICENSE)
-[![node](https://img.shields.io/node/v/dsh-verify-layer?color=0b6)](package.json)
-[![install](https://img.shields.io/badge/install-plugin__manager%20install__bundle-0b6)](https://github.com/kidding458/dsh-verify#一条命令装)
+**它解决的问题只有一句话：报错会自己站出来，假成功不会。**
 
-**报错会自己站出来，假成功不会。**这个插件只做一件事：一个动作发出之后，站到外面去核一遍，然后把判定记下来。
+一个动作发出之后，系统告诉你「成功」——回执成功、镜像报 3/3、登录回 200——但这些都只说明**请求被接受了**，不等于**事情真的发生了**。这个插件站在第三方视角再问一遍：
 
-## 这是什么
+- 文件真写进去了吗？（哈希）
+- 页面真在给东西吗？（匿名 GET + 断言）
+- 别人真能看见吗？（游客视角查评论）
 
-AI 干活时，系统回一句「成功」——回执成功、镜像报 3/3、登录回 200。但这些只说明**请求被接受了**，不等于**事情真的发生了**。这个插件用第三方视角再问三个问题：
+## 四个工具
 
-- 文件真写进去了吗？→ 比 SHA-256
-- 服务真在给东西吗？→ 匿名 GET，断言状态码与正文
-- 别人真能看见吗？→ 以登出游客身份查 B 站楼中楼
-
-它**只核对，不执行**。四个工具：
-
-| 工具 | 回答什么问题 | 怎么判 |
+| 工具 | 干什么 | 为什么不是「看一眼就行」 |
 |---|---|---|
-| `verify_hash` | 文件真被写进去了吗？ | SHA-256 对得上 / 两份文件字节相同 |
-| `verify_http` | 服务真的在对外供东西吗？ | 匿名 GET（不带 cookie），断言状态码与必须包含/不包含的文本 |
-| `verify_visible` | 评论别人真的看得见吗？ | 游客身份查楼中楼，最多翻 3 页，命中即停 |
-| `verify_log` | 今天到底通过几条、失败几条？ | 读本地判定台账，零网络请求 |
+| `verify_hash` | 查文件是否存在、SHA-256 是否等于期望、两份文件是否字节相同 | 镜像脚本会报「3/3 完成」但文件没变；空文件比缺文件更危险 |
+| `verify_http` | 匿名 GET（**不带任何 cookie / Authorization**），断言状态码、必须包含 / 必须不含某段文本 | 本地服务挂了，脚本还会说自己「启动成功」 |
+| `verify_visible` | 走 B 站公开接口，以**登出游客**身份查楼中楼里有没有那条回复；`pages` 可翻 1–3 页，命中即停 | 「发布成功」≠「别人看得见」，中间隔着审核与丢包 |
+| `verify_log` | 读判定台账：最近 N 天共几条、通过几、失败几、最近 5 条明细 | 台账只写不读，等于没写；复盘不能靠人肉 `Get-Content` |
 
-## 一条命令装
+## 共同点
+
+- **只读**：不写外部服务、不改配置、不发消息
+- **匿名**：请求里没有任何凭证，所以它看到的等于陌生人看到的
+- **留痕**：每次判定追加一行到 `whale-home/日志/verdicts.jsonl`（时间 / 工具 / 结论 / 证据）
+- **有节制**：每天 20 次 check 只算 `verify_visible`（`verify_hash` / `verify_log` 本地不计；`verify_http` 先试运行也不计），相邻请求 ≥2 秒带抖动；撞上限返回 `blocked:true`，不抛异常
+- **不粉饰**：没找到就是 `ok:false`（`ok` 与 `found` 同一套语义）；拿不到数据、翻不完、疑似限流都报「未验完」（`partial:true`），绝不写成「不可见」
+
+## 总开关
+
+存在 `whale-home/secrets/no-verify.flag` 时四个工具全部拒绝执行：
+
+```powershell
+# 关掉
+New-Item "$env:USERPROFILE\.dsh\whale-home\secrets\no-verify.flag" -ItemType File
+# 放开
+Remove-Item "$env:USERPROFILE\.dsh\whale-home\secrets\no-verify.flag"
+```
+
+## 怎么读结果
 
 ```
-plugin_manager install_bundle dsh-verify-layer@0.1.2
+✓ [verify_hash] 两份一致：whale-diary.md
+证据：b7494f3298c2…
 ```
 
-装完即热生效，不需要重启。判定结果写到本地 `whale-home/日志/verdicts.jsonl`，一个判定一行。
+`✓` / `✗` 在第一行，`证据` 是当次实测值，失败时还会多一行 `归因：<层> · <错误码>`——分清是「结论是失败」还是「验证器自己坏了」。
 
-## 它不做什么
+## 能问多细（0.2.0）
 
-- **不替你做事**：不写文件、不改配置、不发评论、不点按钮
-- **不碰凭证**：`verify_http` 与 `verify_visible` 用的是**匿名请求**，不带你的 cookie，不带 Authorization
-- **不上传**：没有任何外发请求，判定只落在本机
-- **不是规范检查器**：它只核对「你写的断言有没有在这一次运行里成立」，不证明需求全覆盖、不证明安全、不证明规范作者独立
+```js
+// 文件：字节数也要对得上
+verify_hash({ path, compareTo, expectBytes, note })
 
-最后一条尤其重要，抄一遍它自己的说明：**网页和规范可能出自同一个 agent 之手，需要独立性的时候，应当另行审核规范**。
+// 服务：不只是 200
+verify_http({ url, expectStatus, minBytes, expectContentType,
+              expectContains, expectAbsent,
+              expectJsonPath: 'data.title', expectJsonValue: '蓝鲸',
+              waitMs: 3000, intervalMs: 500, note })
 
-## 什么时候该用它
+// 外人看不看得见（游客身份，最多翻 3 页，查不完会明说 partial）
+verify_visible({ oid, root, find, type, pages, note })
 
-- 备份/镜像脚本说「3/3 完成」之后
-- 部署脚本说「服务已启动」之后
-- 评论说「发布成功」之后
-- 任何你**只能看到回执、看不到结果**的场合
+// 验证器自己有没有坏
+verify_selftest({ note })
+```
 
-## 已知限制
+想复核历史判定：
 
-- `verify_visible` 只支持 B 站评论（视频 oid 或动态 id），其他平台请用 `verify_http`
-- `verify_http` 只断状态码与文本，不做 DOM 断言；需要点击/填表/截图的场景它做不了（那是浏览器自动化的事）
-- 失败一律返回 `ok:false + detail`，不会静默返回「成功」
+```powershell
+Get-Content "$env:USERPROFILE\.dsh\whale-home\日志\verdicts.jsonl" -Tail 20
+```
 
-## 许可
+或用插件自带的 `verify.mjs` CLI（同一套逻辑，退出码 0 = 通过 / 1 = 不通过）：
 
-MIT。作者：番茄炖肥鱼（B 站）。内容由 AI 参与生成，已在发布处标注。
+```powershell
+node whale-home\tools\verify.mjs hash <文件> [--expect <哈希>] [--compare <另一文件>]
+```
+
+## 实测记录（2026-11-23 装机当天）
+
+| 检查 | 结果 |
+|---|---|
+| 日记正本 vs E 侧镜像 | ✓ 一致（`b7494f3298c2…`） |
+| `127.0.0.1:3081`（pocket 入口） | ✓ 200 / 4.1 KB / 含「访问验证」 |
+| `127.0.0.1:8080/panel`（静态服务） | ✗ 先失败（服务其实已死）→ 重启后 ✓ 200 / 8.0 KB |
+| 真实 rpid `320815414785` | ✓ 游客可见 |
+| 编造 rpid `999999999999` | ✗ 游客不可见（证明不是「什么都判通过」） |
+
+## 安装 / 卸载
+
+从插件市场或 npm 装（服务端插件，装完即用，不用重启应用）：
+
+```powershell
+plugin_manager install_bundle dsh-verify
+# 卸载
+plugin_manager remove_bundle dsh-verify
+```
+
+本地改代码调试时用路径装，改完 `remove_bundle` + `install_bundle` 即热重载：
+
+```powershell
+plugin_manager install_bundle <路径>\pkg\dsh-verify
+plugin_manager remove_bundle dsh-verify-layer
+```
+
+## English
+
+**dsh-verify** answers one question a normal "success" message doesn't: *did it actually happen?*
+
+A call can return `200 OK`, a copy script can print "3 files mirrored", a login can say "entered" — and none of that means the result is real. This plugin re-checks from a third party's point of view:
+
+| Tool | What it checks |
+|---|---|
+| `verify_hash` | Does the file exist, is its SHA-256 what you expect, are two files byte-identical? |
+| `verify_http` | Anonymous GET (no cookies, no auth) with assertions on status code and body content |
+| `verify_visible` | Is a Bilibili reply visible to a *logged-out* visitor? (`pages` 1–3, stops at first match) |
+| `verify_log` | Read the local verdict ledger: counts, failures, last few details |
+
+Every verdict is appended to `whale-home/日志/verdicts.jsonl`. Everything is read-only and anonymous, so what it sees is what a stranger sees. Rate-limited (≥2 s between requests, 20 `verify_visible` checks/day) and honest about uncertainty: when it cannot finish it reports `partial: true` instead of claiming "not visible".
+
+Kill switch: create `whale-home/secrets/no-verify.flag` to disable all four tools.
+
+MIT licensed.
+
+## 边界（它不做的事）
+
+## 边界（它不做的事）
+
+- 不做**事前**拦截（那是 `cc-safety-net` 一类插件的活）
+- 不做成本核算（那是 `dsh-receipt` 一族的活）
+- 不保证「通过 = 业务上正确」，只保证「通过 = 这次断言真的成立」
+- **只看，不喊**：失败会被记下来，但不会主动来叫人（下一步是让夜间信带上失败摘要）

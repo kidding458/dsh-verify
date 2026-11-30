@@ -1,6 +1,6 @@
 - insert:
     - id: dsh-verify
-      name: '@local/dsh-verify'
+      name: 'dsh-verify-layer'
       config:
         maxChecksPerRun: 12
         timeoutMs: 15000
