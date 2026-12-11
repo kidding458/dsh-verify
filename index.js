@@ -99,6 +99,39 @@ function looksLikeAuthWall(text) {
   return AUTH_WALL_PATTERNS.some((re) => re.test(text))
 }
 
+// 软 404：站点用 HTTP 200 + 跳转到 404.html + 标题「404 页面不存在」来糊弄抓取。
+// 只看状态码会把它当成功——这正是 2026-12-11 搜狐那条发生过的事。
+const SOFT_404_SEP = '[\\s,，.。;；:：!！?？「」【】\\[\\]()\\-—|/]'
+const SOFT_404_NUM = new RegExp(`(^|${SOFT_404_SEP})(404|403|410)(?=$|${SOFT_404_SEP})`)
+const SOFT_404_WORDS = /页面.{0,6}不存在|页面已删除|页面找不到|无法访问|访问出错|Not\s*Found|Page\s*Not\s*Found|page\s*does\s*not\s*exist/i
+const SOFT_404_URL = /(^|[/._-])(404|410|not-?found|error)([/._-]|$)/i
+const looksLike404Text = (s) => SOFT_404_NUM.test(s) || SOFT_404_WORDS.test(s)
+function looksLikeSoft404({ res, requestedUrl, expectStatus }) {
+  // 调用方自己点名了状态码（例如就是要看某个站点的 404 页），就不再替他判软 404。
+  if (Number.isInteger(expectStatus)) return { hit: false, why: '' }
+  const finalUrl = String(res.finalUrl || '')
+  try {
+    if (finalUrl && finalUrl !== String(requestedUrl)) {
+      const u = new URL(finalUrl)
+      if (SOFT_404_URL.test(u.pathname)) return { hit: true, why: `跳转到 ${u.pathname}` }
+    }
+  } catch {
+    /* 地址不合法就跳过这一层 */
+  }
+  const text = String(res.text || '')
+  const title = (text.match(/<title[^>]*>([^<]{0,160})<\/title>/i) ?? [])[1] ?? ''
+  if (title && looksLike404Text(title)) return { hit: true, why: `标题「${title.trim().slice(0, 40)}」` }
+  const head = text
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 500)
+  if (head && looksLike404Text(head)) return { hit: true, why: '正文前 500 字命中 404 特征' }
+  return { hit: false, why: '' }
+}
+
 const pad2 = (n) => String(n).padStart(2, '0')
 
 // 写完立刻读可能撞上缓存/异步同步：短轮询到断言成立或超时，
@@ -454,7 +487,9 @@ export function apply(ctx, config) {
         }
         // 200 也可能是登录墙或错误兜底页：没有显式 expectContains 时才启用这层判断。
         const wall = statusOk && hasOk && absentOk && jsonOk && !args.expectContains && looksLikeAuthWall(res.text)
-        const ok = statusOk && minOk && ctOk && hasOk && absentOk && jsonOk && !wall
+        // 软 404 单独判：它可能正文很长，AUTH_WALL 的长度闸门管不到。
+        const soft = looksLikeSoft404({ res, requestedUrl: url.toString(), expectStatus: args.expectStatus })
+        const ok = statusOk && minOk && ctOk && hasOk && absentOk && jsonOk && !wall && !soft.hit
 
         const parts = [`HTTP ${res.status}（${statusOk ? '符合' : '不符预期'}）`, humanBytes(res.bytes)]
         if (Number.isInteger(args.minBytes)) parts.push(`长度下限 ${args.minBytes} B：${minOk ? '满足' : '不足'}`)
@@ -463,6 +498,7 @@ export function apply(ctx, config) {
         if (args.expectAbsent) parts.push(`不含「${args.expectAbsent}」：${absentOk ? '是' : '否'}`)
         if (args.expectJsonPath) parts.push(`${args.expectJsonPath}=${jsonSeen}：${jsonOk ? '符合' : '不符'}`)
         if (wall) parts.push('但正文像登录/错误页（很短且命中登录特征）')
+        if (soft.hit) parts.push(`但页面是 404 页（${soft.why}）`)
         const title = (res.text.match(/<title[^>]*>([^<]{0,120})<\/title>/i) ?? [])[1]
         if (title) parts.push(`标题「${title.trim()}」`)
 
@@ -473,14 +509,17 @@ export function apply(ctx, config) {
         else if (!hasOk) code = 'CONTENT_MISSING'
         else if (!absentOk) code = 'CONTENT_UNEXPECTED'
         else if (!jsonOk) code = 'JSON_ASSERT_FAIL'
+        else if (soft.hit) code = 'SOFT_404'
         else if (wall) code = 'AUTH_WALL'
 
         return {
           ok,
           code,
-          detail: wall
-            ? `${url.host} 返回 200，但页面像登录墙/错误页`
-            : `${url.host} ${ok ? '符合预期' : '不符合预期'}`,
+          detail: soft.hit
+            ? `${url.host} 返回 ${res.status}，但这是 404 页（${soft.why}）`
+            : wall
+              ? `${url.host} 返回 200，但页面像登录墙/错误页`
+              : `${url.host} ${ok ? '符合预期' : '不符合预期'}`,
           evidence: parts.join(' · '),
           finalUrl: res.finalUrl,
           text: res.text,
@@ -705,7 +744,7 @@ export function apply(ctx, config) {
   ctx.tools.register({
     name: 'verify_selftest',
     description:
-      'Test the verifier itself. Runs known-BAD fixtures (wrong hash, missing file, dead port, login-wall page, empty file) and a known-GOOD one, and reports ok only if every case behaves as expected. No network beyond a dead local port; writes nothing to the verdict ledger.',
+      'Test the verifier itself. Runs known-BAD fixtures (wrong hash, missing file, dead port, login-wall page, soft-404 page served as HTTP 200, empty file) and a known-GOOD one, and reports ok only if every case behaves as expected. No network beyond a dead local port; writes nothing to the verdict ledger.',
     parameters: {
       type: 'object',
       properties: {
@@ -779,7 +818,36 @@ export function apply(ctx, config) {
         push('empty-file', 'fail', false, 'VERIFIER_ERROR', String(error?.message ?? error))
       }
 
-      // 6) 已知好：台账里每一行都必须是合法 JSON（不存在则跳过，不算通过）
+      // 6) 已知坏：HTTP 200 但其实是 404 页（搜狐那种「跳转到 /404.html」的软 404）
+      try {
+        const byRedirect = looksLikeSoft404({
+          res: { status: 200, finalUrl: 'https://example.com/404.html', text: '<html><body>随便什么内容</body></html>' },
+          requestedUrl: 'https://example.com/a/123.html',
+          expectStatus: undefined,
+        })
+        const byTitle = looksLikeSoft404({
+          res: { status: 200, finalUrl: 'https://example.com/a/123.html', text: '<html><head><title>404,您访问的页面已经不存在!</title></head><body>' + 'x'.repeat(8000) + '</body></html>' },
+          requestedUrl: 'https://example.com/a/123.html',
+          expectStatus: undefined,
+        })
+        const normal = looksLikeSoft404({
+          res: { status: 200, finalUrl: 'https://example.com/', text: '<html><head><title>DSH Pocket · 访问验证</title></head><body>ok</body></html>' },
+          requestedUrl: 'https://example.com/',
+          expectStatus: undefined,
+        })
+        const wanted404 = looksLikeSoft404({
+          res: { status: 404, finalUrl: 'https://example.com/404.html', text: '<html><head><title>404 Not Found</title></head></html>' },
+          requestedUrl: 'https://example.com/gone',
+          expectStatus: 404,
+        })
+        // want=fail：期望三处坏样本被识别、正常页与「明确要 404」不被误判 → gotOk 应是「没做到」
+        const detected = byRedirect.hit && byTitle.hit && !normal.hit && !wanted404.hit
+        push('soft-404', 'fail', !detected, 'SOFT_404', `redirect=${byRedirect.hit} title=${byTitle.hit} normal=${normal.hit} wanted404=${wanted404.hit}`)
+      } catch (error) {
+        push('soft-404', 'fail', false, 'VERIFIER_ERROR', String(error?.message ?? error))
+      }
+
+      // 7) 已知好：台账里每一行都必须是合法 JSON（不存在则跳过，不算通过）
       try {
         if (fs.existsSync(LEDGER)) {
           const bad = fs.readFileSync(LEDGER, 'utf8').split('\n').filter((l) => l.trim())
