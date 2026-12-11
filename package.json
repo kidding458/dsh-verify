@@ -1,6 +1,6 @@
 {
   "name": "dsh-verify-layer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Post-action verification for DSH agents: confirm an action really took effect from a third-party perspective, keep a verdict ledger, and test the verifier itself.",
   "license": "MIT",
